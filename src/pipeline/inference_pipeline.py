@@ -83,12 +83,17 @@ class RiskPredictor:
         resolved_path = model_path or os.environ.get("MODEL_PATH") or DEFAULT_MODEL_PATH
         tokenizer_path = os.environ.get("TOKENIZER_PATH") or "bert-base-uncased"
 
-        if os.path.sep in resolved_path or resolved_path.startswith("."):
-            if not os.path.isdir(resolved_path):
-                raise RuntimeError(
-                    f"Model directory not found at '{resolved_path}'. "
-                    "Set MODEL_PATH to a local model folder or Hugging Face repo ID."
-                )
+        is_explicit_local = (
+            resolved_path == DEFAULT_MODEL_PATH
+            or os.path.isabs(resolved_path)
+            or resolved_path.startswith((".", "~", "models/"))
+            or "\\" in resolved_path
+        )
+        if is_explicit_local and not os.path.isdir(resolved_path):
+            raise RuntimeError(
+                f"Model directory not found at '{resolved_path}'. "
+                "Set MODEL_PATH to a local model folder or Hugging Face repo ID."
+            )
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
