@@ -1,5 +1,14 @@
 import os
+import sys
 import streamlit as st
+
+# Ensure both frontend directory and repository root are importable
+FRONTEND_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(FRONTEND_DIR, ".."))
+for path in (FRONTEND_DIR, REPO_ROOT):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
 from components.sidebar import render_sidebar
 from components.dashboard import render_dashboard
 from components.document_viewer import render_document_viewer
@@ -15,7 +24,7 @@ st.set_page_config(
 )
 
 # Load Duo-Tone CSS Stylesheet
-css_path = os.path.join(os.path.dirname(__file__), "assets", "styles.css")
+css_path = os.path.join(os.path.dirname(__file__), "assets", "style.css")
 if os.path.exists(css_path):
     with open(css_path, "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)

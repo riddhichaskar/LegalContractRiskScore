@@ -1,9 +1,12 @@
+import os
 import re
-import spacy
+from pathlib import Path
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
-nlp = spacy.load("en_core_web_sm")
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_MODEL_PATH = str(REPO_ROOT / "models" / "clause-type-bert")
 
 
 # -------------------------
@@ -76,11 +79,21 @@ def extract_clauses(text):
 # MODEL + LIGHT RULE REFINEMENT
 # -------------------------
 class RiskPredictor:
-    def __init__(self, model_path="models/clause-type-bert"):
+    def __init__(self, model_path=None):
+        resolved_path = model_path or os.environ.get("MODEL_PATH") or DEFAULT_MODEL_PATH
+        tokenizer_path = os.environ.get("TOKENIZER_PATH") or "bert-base-uncased"
+
+        if os.path.sep in resolved_path or resolved_path.startswith("."):
+            if not os.path.isdir(resolved_path):
+                raise RuntimeError(
+                    f"Model directory not found at '{resolved_path}'. "
+                    "Set MODEL_PATH to a local model folder or Hugging Face repo ID."
+                )
+
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self.tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased")
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
+        self.model = AutoModelForSequenceClassification.from_pretrained(resolved_path)
 
         self.model.to(self.device)
         self.model.eval()
@@ -135,7 +148,7 @@ class RiskPredictor:
     def predict(self, text: str):
         clause_type, confidence = self.predict_type(text)
 
-        # 🔥 FIX: apply rules AFTER model (correct architecture)
+        # Apply rules AFTER model
         clause_type = self.refine(text, clause_type)
 
         risk, explanation = TYPE_TO_RISK.get(
@@ -155,8 +168,8 @@ class RiskPredictor:
 # CONTRACT ANALYZER
 # -------------------------
 class ContractAnalyzer:
-    def __init__(self):
-        self.predictor = RiskPredictor()
+    def __init__(self, model_path=None):
+        self.predictor = RiskPredictor(model_path=model_path)
 
     def analyze(self, contract_text: str):
         contract_text = clean_text(contract_text)

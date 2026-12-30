@@ -35,3 +35,6 @@ venv/
 *.bin
 *.pt
 *.pth
+
+# Streamlit secrets
+.streamlit/secrets.toml

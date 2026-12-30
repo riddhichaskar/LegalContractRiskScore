@@ -1,3 +1,4 @@
+import os
 import requests
 import pandas as pd
 import plotly.graph_objects as go
@@ -9,13 +10,40 @@ from utils.helpers import (
     extract_text_from_file
 )
 
-API_URL = "http://127.0.0.1:8000/predict"
+
+def _get_config(key: str, default: str | None = None) -> str | None:
+    try:
+        if key in st.secrets:
+            return str(st.secrets[key])
+    except Exception:
+        pass
+    return os.environ.get(key, default)
+
+
+@st.cache_resource(show_spinner="Loading contract risk model...")
+def get_analyzer(model_path: str | None):
+    from src.pipeline.inference_pipeline import ContractAnalyzer
+    return ContractAnalyzer(model_path=model_path)
+
+
+def run_analysis(contract_text: str):
+    api_url = _get_config("API_URL")
+    if api_url:
+        resp = requests.post(api_url, json={"text": contract_text}, timeout=120)
+        if resp.status_code == 200:
+            return resp.json()["results"]
+        raise RuntimeError(f"Backend API Error: {resp.status_code}")
+
+    model_path = _get_config("MODEL_PATH")
+    analyzer = get_analyzer(model_path)
+    return analyzer.analyze(contract_text)
+
 
 def render_dashboard():
     st.title("Contract Risk Intelligence")
     st.caption("Executive overview of contract risk assessment, critical findings, and priority actions.")
 
-    has_results = st.session_state.results is not None
+    has_results = bool(st.session_state.results)
     results = st.session_state.results if has_results else []
     df = pd.DataFrame(results)
 
@@ -64,7 +92,7 @@ def render_dashboard():
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)"
                 )
-                st.plotly_chart(fig, width='stretch', config={"displayModeBar": False})
+                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
                 st.caption(f"Contract: **{st.session_state.uploaded_filename or 'Text Submission'}** | Total Clauses: **{total_c}**")
             else:
                 st.info("No active contract analyzed yet. Ingest a document below to populate metrics.")
@@ -93,21 +121,30 @@ def render_dashboard():
     # Left Column: Document Ingestion Control
     with col_left:
         st.subheader("Document Ingestion")
-        
+
         if has_results:
             st.success(f"Active Document: {st.session_state.uploaded_filename or 'Text Submission'}")
             st.caption(f"{total_c} clauses parsed and stored in active session.")
-            
-            btn_col1, btn_col2 = st.columns(2)
+
+            btn_col1, btn_col2, btn_col3 = st.columns(3)
             with btn_col1:
-                if st.button("Open Document Viewer", width='stretch'):
+                if st.button("Open Document Viewer", width="stretch"):
                     st.session_state.selected_nav = "Document Viewer"
                     st.rerun()
             with btn_col2:
-                if st.button("Inspect All Clauses", type="primary", width='stretch'):
+                if st.button("Inspect All Clauses", type="primary", width="stretch"):
                     st.session_state.selected_nav = "Clause Inspector"
                     st.rerun()
-                    
+            with btn_col3:
+                if st.button("New Analysis", width="stretch"):
+                    st.session_state.results = None
+                    st.session_state.contract_text = ""
+                    st.session_state.uploaded_filename = ""
+                    st.session_state.review_status = {}
+                    st.session_state.inspector_clause_idx = 0
+                    st.session_state.active_clause_text = ""
+                    st.rerun()
+
             st.write("---")
             st.caption("Upload a new file to overwrite current analysis:")
 
@@ -117,6 +154,9 @@ def render_dashboard():
                 st.session_state.contract_text = extract_text_from_file(uploaded_file)
                 st.session_state.uploaded_filename = uploaded_file.name
                 st.session_state.results = None
+                st.session_state.review_status = {}
+                st.session_state.inspector_clause_idx = 0
+                st.session_state.active_clause_text = ""
                 st.rerun()
             except Exception as e:
                 st.error(f"File extraction error: {str(e)}")
@@ -130,21 +170,25 @@ def render_dashboard():
                 label_visibility="collapsed"
             )
 
-            if st.button("Analyze Contract", type="primary", width='stretch'):
+            if st.button("Analyze Contract", type="primary", width="stretch"):
                 if not st.session_state.contract_text.strip():
                     st.warning("Please upload a file or enter contract text before analyzing.")
                 else:
                     with st.spinner("Analyzing document..."):
                         try:
-                            resp = requests.post(API_URL, json={"text": st.session_state.contract_text}, timeout=120)
-                            if resp.status_code == 200:
-                                st.session_state.results = resp.json()["results"]
+                            parsed_results = run_analysis(st.session_state.contract_text)
+                            if not parsed_results:
+                                st.session_state.results = None
+                                st.warning("No analyzable clauses found. Please provide longer contract sentences (over 40 characters each).")
+                            else:
+                                st.session_state.results = parsed_results
+                                st.session_state.review_status = {}
+                                st.session_state.inspector_clause_idx = 0
+                                st.session_state.active_clause_text = ""
                                 st.success("Analysis complete!")
                                 st.rerun()
-                            else:
-                                st.error(f"Backend API Error: {resp.status_code}")
                         except requests.exceptions.ConnectionError:
-                            st.error("Could not reach FastAPI server on port 8000.")
+                            st.error("Could not reach the configured FastAPI backend server.")
                         except Exception as e:
                             st.error(f"Error: {str(e)}")
 

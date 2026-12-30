@@ -1,5 +1,10 @@
 import streamlit as st
 
+
+def _on_nav_change():
+    st.session_state.selected_nav = st.session_state.navigation_radio
+
+
 def render_sidebar():
     with st.sidebar:
         st.markdown("### ContractAI")
@@ -16,24 +21,23 @@ def render_sidebar():
         current_route = st.session_state.get("selected_nav", "Dashboard")
         if current_route not in nav_options:
             current_route = "Dashboard"
+            st.session_state.selected_nav = current_route
 
-        route_index = nav_options.index(current_route)
+        # Sync radio widget state when navigation changes via page buttons
+        if st.session_state.get("navigation_radio") != current_route:
+            st.session_state.navigation_radio = current_route
 
-        selection = st.radio(
+        st.radio(
             "Navigation Menu",
             nav_options,
-            index=route_index,
             key="navigation_radio",
+            on_change=_on_nav_change,
             label_visibility="collapsed"
         )
 
-        if selection != st.session_state.selected_nav:
-            st.session_state.selected_nav = selection
-            st.rerun()
-
         st.markdown("---")
         st.caption("DOCUMENT STATUS")
-        
+
         # State Synchronization
         if st.session_state.uploaded_filename and st.session_state.results is not None:
             st.markdown(f"🟢 **Active**  \n`{st.session_state.uploaded_filename}`")

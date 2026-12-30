@@ -144,3 +144,32 @@ div.stButton > button[kind="primary"] {
 div.stButton > button[kind="primary"]:hover {
   background-color: var(--primary-hover) !important;
 }
+
+/* Dashboard Summary & Alert Cards */
+.executive-summary-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+}
+
+.alert-card-high {
+  background-color: var(--risk-high-bg);
+  border: 1px solid var(--risk-high-border);
+  border-left: 4px solid var(--risk-high);
+  border-radius: 8px;
+  padding: 14px 18px;
+}
+
+.document-preview-box {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 20px;
+  white-space: pre-wrap;
+  line-height: 1.75;
+  max-height: 600px;
+  overflow-y: auto;
+  color: var(--text-main);
+}

@@ -2,11 +2,12 @@ import pandas as pd
 import streamlit as st
 from utils.helpers import clean_text, highlight_keywords
 
+
 def render_clause_inspector():
     st.title("Clause Inspector")
     st.caption("Deep-dive clause analysis, AI risk classification reasoning, and remediation workflow.")
 
-    if st.session_state.results is None:
+    if not st.session_state.results:
         st.info("No contract data analyzed yet. Submit a document on the Dashboard first.")
         return
 
@@ -26,9 +27,9 @@ def render_clause_inspector():
     if search_q:
         query = search_q.lower()
         filtered_df = filtered_df[
-            filtered_df["clause"].astype(str).str.lower().str.contains(query, na=False) |
-            filtered_df["type"].astype(str).str.lower().str.contains(query, na=False) |
-            filtered_df["explanation"].astype(str).str.lower().str.contains(query, na=False)
+            filtered_df["clause"].astype(str).str.lower().str.contains(query, na=False, regex=False) |
+            filtered_df["type"].astype(str).str.lower().str.contains(query, na=False, regex=False) |
+            filtered_df["explanation"].astype(str).str.lower().str.contains(query, na=False, regex=False)
         ]
     if risk_f != "All":
         filtered_df = filtered_df[filtered_df["risk"] == risk_f]
@@ -42,21 +43,22 @@ def render_clause_inspector():
     total_filtered = len(filtered_df)
 
     # Clause Index Synchronization
-    if "target_clause_idx" in st.session_state and st.session_state.target_clause_idx < total_filtered:
+    if "target_clause_idx" in st.session_state and 0 <= st.session_state.target_clause_idx < total_filtered:
         current_idx = st.session_state.target_clause_idx
         del st.session_state.target_clause_idx
     else:
+        st.session_state.pop("target_clause_idx", None)
         current_idx = st.session_state.get("inspector_clause_idx", 0)
 
-    if current_idx >= total_filtered:
+    if current_idx >= total_filtered or current_idx < 0:
         current_idx = 0
 
     # Top Control Deck: Quick-Jump Selector & Pagination Controls
     st.write("")
     ctrl_col1, ctrl_col2, ctrl_col3 = st.columns([1, 2, 1])
-    
+
     with ctrl_col1:
-        if st.button("← Previous Clause", disabled=(current_idx == 0), use_container_width=True):
+        if st.button("← Previous Clause", disabled=(current_idx == 0), width="stretch"):
             st.session_state.inspector_clause_idx = current_idx - 1
             st.rerun()
 
@@ -78,13 +80,13 @@ def render_clause_inspector():
             st.rerun()
 
     with ctrl_col3:
-        if st.button("Next Clause →", disabled=(current_idx == total_filtered - 1), use_container_width=True):
+        if st.button("Next Clause →", disabled=(current_idx == total_filtered - 1), width="stretch"):
             st.session_state.inspector_clause_idx = current_idx + 1
             st.rerun()
 
     row = filtered_df.iloc[current_idx]
-    original_clause_num = df[df["clause"] == row["clause"]].index[0] + 1 if "clause" in df else current_idx + 1
-    
+    original_clause_num = int(filtered_df.index[current_idx]) + 1
+
     # Review Status Tracking
     if "review_status" not in st.session_state:
         st.session_state.review_status = {}
@@ -94,7 +96,7 @@ def render_clause_inspector():
 
     # Card 1: Clause Header & Source Excerpt
     conf_pct = float(row.get("confidence", 0.0)) * 100
-    badge_cls = f"badge-{row['risk'].lower()}"
+    badge_cls = f"badge-{str(row['risk']).lower()}"
     status_badge = "badge-high" if current_status == "Flagged for Legal Review" else ("badge-low" if current_status == "Marked as Reviewed" else "badge-medium")
 
     with st.container():
@@ -135,10 +137,10 @@ def render_clause_inspector():
 
     with col_reasoning:
         st.markdown("##### AI Risk Classification Reasoning")
-        
+
         # Deep AI Explanation Components
         explanation = row.get("explanation", "This clause contains standard contractual terms requiring verification.")
-        
+
         st.markdown(f"**Why {row['risk']} RISK?**")
         st.write(explanation)
 
@@ -177,16 +179,16 @@ def render_clause_inspector():
 
         st.write("---")
         st.markdown("**Take Remediation Action:**")
-        
+
         act_btn1, act_btn2 = st.columns(2)
         with act_btn1:
-            if st.button("🚩 Flag for Review", key=f"flag_btn_{original_clause_num}", type="primary" if row["risk"] == "HIGH" else "secondary", use_container_width=True):
+            if st.button("🚩 Flag for Review", key=f"flag_btn_{original_clause_num}", type="primary" if row["risk"] == "HIGH" else "secondary", width="stretch"):
                 st.session_state.review_status[original_clause_num] = "Flagged for Legal Review"
                 st.toast(f"Clause {original_clause_num} flagged for legal review!", icon="🚩")
                 st.rerun()
 
         with act_btn2:
-            if st.button("✓ Mark as Reviewed", key=f"rev_btn_{original_clause_num}", use_container_width=True):
+            if st.button("✓ Mark as Reviewed", key=f"rev_btn_{original_clause_num}", width="stretch"):
                 st.session_state.review_status[original_clause_num] = "Marked as Reviewed"
                 st.toast(f"Clause {original_clause_num} marked as reviewed.", icon="✅")
                 st.rerun()
@@ -196,7 +198,7 @@ def render_clause_inspector():
     # Bottom Actions: Deep-Link Bridge & Related Context
     b_col1, b_col2 = st.columns([1, 1])
     with b_col1:
-        if st.button("📄 Open in Document Viewer", use_container_width=True):
+        if st.button("📄 Open in Document Viewer", width="stretch"):
             st.session_state.active_clause_text = row["clause"]
             st.session_state.selected_nav = "Document Viewer"
             st.rerun()
